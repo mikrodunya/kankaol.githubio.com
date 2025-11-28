@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Birlikte Güçlüyüz - Akran Zorbalığı Platformu</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- Marked.js for Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- Three.js Import Map -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.150.1/examples/jsm/"
+            }
+        }
+    </script>
+
+    <style>
+        /* TEMEL AYARLAR */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden; 
+            touch-action: none; 
+            font-family: 'Nunito', sans-serif;
+            background-color: #f0f9ff;
+        }
+
+        /* Başlıklar ve Marka Fontu - Türkçe karakter sorunu için Nunito'ya geçildi */
+        h1, h2, h3, .brand-font {
+            font-family: 'Nunito', sans-serif;
+            font-weight: 800; /* Başlıklar daha vurgulu olsun */
+        }
+        
+        .fade-in { animation: fadeIn 0.4s ease-in-out forwards; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* KAMERA ALANI */
+        #camera-container {
+            transition: all 0.3s ease;
+            max-height: 0;
+            overflow: hidden;
+            opacity: 0;
+        }
+        #camera-container.active {
+            max-height: 300px;
+            opacity: 1;
+            margin-bottom: 10px;
+        }
+        #camera-preview {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+            border-radius: 12px;
+            background-color: #000;
+            /* Arka kamera varsayılan olduğu için aynalamayı kaldırıyoruz, JS ile kontrol edeceğiz */
+            transform: scaleX(1); 
+        }
+
+        .listening-animation {
+            animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        /* --- OYUN ARAYÜZÜ --- */
+        #game-ui-layer {
+            pointer-events: none; 
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            font-family: sans-serif !important; 
+        }
+
+        #info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: #00ff00;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #00ff00;
+            pointer-events: none;
+            user-select: none;
+            z-index: 10;
+            font-family: sans-serif !important;
+        }
+        #info h1 { margin: 0 0 5px 0; font-size: 20px; font-family: sans-serif !important; }
+        #info p { margin: 2px 0; font-size: 14px; }
+
+        #ui-top-right {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+            z-index: 20;
+            pointer-events: auto;
+        }
+
+        #minimap-container {
+            border: 2px solid #00ff00;
+            background: rgba(0, 0, 0, 0.8);
+            border-radius: 8px;
+            padding: 5px;
+        }
+        
+        #exit-game-btn {
+            background: rgba(220, 38, 38, 0.9); color: white;
+            padding: 8px 16px; border-radius: 20px; font-size: 14px;
+            font-weight: bold; cursor: pointer; border: 1px solid white;
+            white-space: nowrap; box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+            pointer-events: auto;
+            font-family: sans-serif;
+        }
+        #exit-game-btn:hover { background: rgba(185, 28, 28, 1); }
+
+        #win-msg {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            background: green;
+            padding: 20px;
+            font-size: 24px;
+            z-index: 20;
+            text-align: center;
+            border: 2px solid white;
+            border-radius: 10px;
+            font-family: sans-serif !important;
+        }
+
+        button#VRButton {
+            z-index: 50 !important;
+            bottom: 20px !important;
+            left: 50% !important;
+            transform: translateX(-50%);
+            width: auto !important;
+        }
+        button#VRButton:disabled {
+            display: none !important;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .control-panel {
+            position: absolute;
+            bottom: 20px;
+            z-index: 15;
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+
+        #controls-left { left: 20px; }
+        #controls-right { right: 20px; }
+
+        .ctrl-btn {
+            width: 70px;
+            height: 70px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(0, 255, 0, 0.5);
+            border-radius: 50%;
+            color: #00ff00;
+            font-size: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            backdrop-filter: blur(2px);
+        }
+        .ctrl-btn:active {
+            background: rgba(0, 255, 0, 0.4);
+            transform: scale(0.95);
+        }
+        
+        /* Video kartları için stil */
+        .video-container {
+            position: relative;
+            padding-bottom: 56.25%; /* 16:9 */
+            height: 0;
+            overflow: hidden;
+            border-radius: 0.5rem;
+        }
+        .video-container iframe {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="bg-sky-50">
+
+    <!-- Üst Menü -->
+    <nav id="main-nav" class="fixed top-0 left-0 w-full bg-white shadow-sm border-b border-slate-200 z-40 transition-transform duration-300 h-16">
+        <div class="max-w-6xl mx-auto px-4 h-full flex items-center justify-between">
+            <div class="flex items-center gap-2 text-indigo-600 cursor-pointer" onclick="showSection('home')">
+                <i class="fa-solid fa-hands-holding-circle text-2xl"></i>
+                <span class="brand-font text-xl font-bold tracking-wide">Birlikte Güçlüyüz</span>
+            </div>
+            <div class="flex gap-4">
+                <button onclick="showSection('education')" class="text-slate-500 hover:text-indigo-600 font-bold transition text-sm sm:text-base">
+                    <i class="fa-solid fa-book-open mr-1"></i> <span class="hidden sm:inline">Bilgi Köşesi</span>
+                </button>
+                <button onclick="showSection('home')" class="text-slate-500 hover:text-indigo-600 font-bold transition text-sm sm:text-base">
+                    <i class="fa-solid fa-house mr-1"></i> <span class="hidden sm:inline">Ana Sayfa</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- ANA İÇERİK -->
+    <main class="fixed top-16 left-0 right-0 bottom-0 overflow-hidden">
+
+        <!-- DASHBOARD -->
+        <section id="home-view" class="w-full h-full overflow-y-auto p-4 md:p-6 fade-in pb-24">
+            <div class="text-center mt-4 md:mt-8 mb-8 md:mb-12">
+                <h1 class="text-3xl md:text-5xl font-bold text-slate-800 mb-4">Yalnız Değilsin!</h1>
+                <p class="text-base md:text-lg text-slate-600 max-w-2xl mx-auto">
+                    Burası akran zorbalığına karşı farkındalık kazandığımız, empati kurmayı öğrendiğimiz ve güvenle konuşabildiğimiz bir platform.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 max-w-5xl mx-auto">
+                
+                <!-- Labirent Kartı -->
+                <div class="bg-white rounded-3xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow border-2 border-transparent hover:border-indigo-100 group cursor-pointer" onclick="window.startVRGame()">
+                    <div class="h-40 md:h-48 bg-gradient-to-br from-indigo-950 via-purple-900 to-indigo-900 flex items-center justify-center relative overflow-hidden group-hover:scale-105 transition-transform duration-500">
+                        <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/circuit-board.png')] opacity-10 mix-blend-overlay"></div>
+                        <div class="relative z-10 flex items-center justify-center">
+                            <i class="fa-solid fa-vr-cardboard text-6xl md:text-7xl text-indigo-200 drop-shadow-lg"></i>
+                            <div class="absolute inset-0 flex items-center justify-center pt-1">
+                                <i class="fa-solid fa-route text-3xl md:text-4xl text-cyan-300 blur-[1px] opacity-90 animate-pulse"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="p-6 text-center">
+                        <h2 class="text-xl font-bold text-slate-800 mb-2">3D Empati Labirenti</h2>
+                        <p class="text-sm text-slate-500 mb-4">VR destekli, 3 boyutlu farkındalık oyunu.</p>
+                        <span class="inline-block bg-indigo-100 text-indigo-700 px-4 py-1.5 rounded-full font-bold text-sm">Başla <i class="fa-solid fa-gamepad ml-1"></i></span>
+                    </div>
+                </div>
+
+                <!-- Chatbot Kartı -->
+                <div class="bg-white rounded-3xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow border-2 border-transparent hover:border-teal-100 group cursor-pointer" onclick="showSection('chat')">
+                    <div class="h-40 md:h-48 bg-gradient-to-br from-teal-500 to-emerald-500 flex items-center justify-center relative overflow-hidden group-hover:scale-105 transition-transform duration-500">
+                        <div class="absolute inset-0 bg-white/10 opacity-50"></div>
+                        <div class="relative z-10">
+                            <i class="fa-solid fa-robot text-6xl md:text-7xl text-white drop-shadow-md relative left-2"></i>
+                            <i class="fa-solid fa-hand-holding-heart text-3xl md:text-4xl text-red-200 absolute -top-2 -left-6 rotate-[-15deg] animate-bounce"></i>
+                        </div>
+                    </div>
+                    <div class="p-6 text-center">
+                        <h2 class="text-xl font-bold text-slate-800 mb-2">Kanka</h2>
+                        <p class="text-sm text-slate-500 mb-4">Seni dinlemek için buradayım.</p>
+                        <span class="inline-block bg-teal-100 text-teal-700 px-4 py-1.5 rounded-full font-bold text-sm">Konuş <i class="fa-solid fa-comments ml-1"></i></span>
+                    </div>
+                </div>
+
+                <!-- Bilgi Köşesi Kartı -->
+                <div class="bg-white rounded-3xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow border-2 border-transparent hover:border-orange-100 group cursor-pointer" onclick="showSection('education')">
+                    <div class="h-40 md:h-48 bg-gradient-to-br from-orange-400 to-pink-500 flex items-center justify-center relative overflow-hidden group-hover:scale-105 transition-transform duration-500">
+                        <div class="relative z-10">
+                            <i class="fa-solid fa-book-open-reader text-6xl md:text-7xl text-white drop-shadow-md"></i>
+                            <i class="fa-solid fa-lightbulb text-3xl md:text-4xl text-yellow-200 absolute -top-4 -right-4 animate-pulse"></i>
+                        </div>
+                    </div>
+                    <div class="p-6 text-center">
+                        <h2 class="text-xl font-bold text-slate-800 mb-2">Bilgi Köşesi</h2>
+                        <p class="text-sm text-slate-500 mb-4">Makaleler, videolar ve faydalı bilgiler.</p>
+                        <span class="inline-block bg-orange-100 text-orange-700 px-4 py-1.5 rounded-full font-bold text-sm">Öğren <i class="fa-solid fa-arrow-right ml-1"></i></span>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- EĞİTİM MODÜLÜ -->
+        <section id="education-view" class="hidden w-full h-full overflow-y-auto p-4 md:p-6 fade-in pb-24">
+            <div class="max-w-4xl mx-auto">
+                <h1 class="text-3xl font-bold text-slate-800 mb-6 text-center"><i class="fa-solid fa-lightbulb text-yellow-500 mr-2"></i>Bilgi Köşesi</h1>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Makale 1 -->
+                    <div class="bg-white p-6 rounded-2xl shadow-md">
+                        <div class="flex items-center gap-3 mb-3 text-indigo-600">
+                            <i class="fa-solid fa-circle-question text-xl"></i>
+                            <h2 class="text-xl font-bold">Akran Zorbalığı Nedir?</h2>
+                        </div>
+                        <p class="text-slate-600 leading-relaxed mb-4">
+                            Akran zorbalığı, bir veya daha fazla öğrencinin, kendilerinden daha güçsüz gördükleri bir öğrenciye karşı kasıtlı ve sürekli olarak yaptıkları rahatsız edici davranışlardır. Bu, fiziksel (vurma, itme), sözel (alay etme, lakap takma) veya sosyal (dışlama, dedikodu) olabilir.
+                        </p>
+                        <div class="bg-indigo-50 p-4 rounded-xl border-l-4 border-indigo-500">
+                            <p class="text-sm text-indigo-800 font-semibold">Unutma: Zorbalık asla mağdurun suçu değildir!</p>
+                        </div>
+                    </div>
+
+                    <!-- Video 1 -->
+                    <div class="bg-white p-6 rounded-2xl shadow-md">
+                        <h2 class="text-xl font-bold text-slate-800 mb-3"><i class="fa-solid fa-video text-red-500 mr-2"></i>Zorbalıkla Baş Etme</h2>
+                        <div class="video-container bg-black rounded-lg">
+                            <!-- Yer tutucu video - YouTube embed -->
+                            <iframe src="https://www.youtube.com/embed/tgbNymZ7vqY" title="Zorbalık Videosu" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                        </div>
+                        <p class="text-sm text-slate-500 mt-2">Zorbalığa karşı durmanın yolları.</p>
+                    </div>
+
+                    <!-- Makale 2 -->
+                    <div class="bg-white p-6 rounded-2xl shadow-md">
+                        <div class="flex items-center gap-3 mb-3 text-green-600">
+                            <i class="fa-solid fa-shield-halved text-xl"></i>
+                            <h2 class="text-xl font-bold">Ne Yapmalısın?</h2>
+                        </div>
+                        <ul class="space-y-2 text-slate-600 list-disc list-inside">
+                            <li><strong>Sessiz Kalma:</strong> Güvendiğin bir yetişkine (öğretmen, aile) mutlaka anlat.</li>
+                            <li><strong>Tepki Verme:</strong> Zorba, senin üzülmeni ister. Onu görmezden gelmek gücünü azaltır.</li>
+                            <li><strong>Dik Dur:</strong> Kendine güvenli bir şekilde "Dur!" de ve oradan uzaklaş.</li>
+                            <li><strong>Kanıtla:</strong> Siber zorbalık varsa ekran görüntüsü al ve engelle.</li>
+                        </ul>
+                    </div>
+
+                    <!-- Siber Zorbalık -->
+                    <div class="bg-white p-6 rounded-2xl shadow-md">
+                        <div class="flex items-center gap-3 mb-3 text-blue-600">
+                            <i class="fa-solid fa-wifi text-xl"></i>
+                            <h2 class="text-xl font-bold">Siber Zorbalık</h2>
+                        </div>
+                        <p class="text-slate-600 leading-relaxed">
+                            Teknoloji kullanılarak yapılan zorbalıktır. Sosyal medyada kötü yorumlar yazmak, izinsiz fotoğraf paylaşmak buna girer. İnternette de gerçek hayattaki gibi nazik olmalıyız.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- OYUN ALANI (FULL SCREEN OVERLAY) -->
+        <section id="game-view" class="hidden fixed inset-0 bg-black z-50">
+            <!-- Oyun Canvas'ı -->
+            <div id="game-container" class="w-full h-full"></div>
+            
+            <!-- Oyun UI Katmanı -->
+            <div id="game-ui-layer">
+                <div id="info">
+                    <h1>Zorbalığa Hayır!</h1>
+                    <p>Doğru davranışı seç, çıkışa ulaş.</p>
+                    <p>Hareket: <b>W, A, S, D</b> veya <b>OK TUŞLARI</b></p>
+                    <p>Yeniden Başlatmak için: <b>R</b></p>
+                </div>
+                
+                <!-- Sağ Üst UI Grubu (Minimap + Çıkış) -->
+                <div id="ui-top-right">
+                    <div id="minimap-container">
+                        <canvas id="minimap"></canvas>
+                    </div>
+                    <button id="exit-game-btn" onclick="window.exitVRGame()">
+                        <i class="fa-solid fa-door-open mr-1"></i>ÇIKIŞ
+                    </button>
+                </div>
+                
+                <div id="win-msg">TEBRİKLER!<br>Doğru Yolu Seçtin!<br><small>Yeniden başlamak için R tuşuna bas</small></div>
+                
+                <!-- Mobil Kontroller -->
+                <div id="controls-left" class="control-panel">
+                    <div class="ctrl-btn" id="btn-left">◀</div>
+                    <div class="ctrl-btn" id="btn-right">▶</div>
+                </div>
+                <div id="controls-right" class="control-panel">
+                    <div class="ctrl-btn" id="btn-up">▲</div>
+                    <div class="ctrl-btn" id="btn-down">▼</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CHAT ALANI -->
+        <section id="chat-view" class="hidden w-full h-full flex flex-col p-2 md:p-4 max-w-4xl mx-auto fade-in">
+            <div class="bg-white flex-1 rounded-2xl shadow-xl overflow-hidden flex flex-col border border-slate-200 h-full">
+                <!-- Chat Header -->
+                <div class="bg-teal-600 p-3 md:p-4 flex items-center justify-between text-white shadow-md flex-shrink-0">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 md:w-10 md:h-10 bg-white/20 rounded-full flex items-center justify-center text-base md:text-lg relative">
+                            <i class="fa-solid fa-user-doctor"></i>
+                            <div class="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-400 border-2 border-white rounded-full"></div>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-sm md:text-base">Kanka</h3>
+                            <p class="text-teal-100 text-[10px] md:text-xs">Yapay Zeka Arkadaşın</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="toggle-voice-btn" onclick="toggleVoiceOutput()" class="text-teal-100 hover:text-white transition p-2 rounded-full hover:bg-teal-700" title="Sesli Yanıtı Aç/Kapat">
+                            <i id="voice-icon" class="fa-solid fa-volume-high"></i>
+                        </button>
+                        <button onclick="showSection('home')" class="hover:bg-teal-700 p-2 rounded-full transition"><i class="fa-solid fa-right-from-bracket"></i></button>
+                    </div>
+                </div>
+                
+                <!-- Chat Messages -->
+                <div id="chat-messages" class="flex-1 bg-slate-50 p-3 md:p-4 overflow-y-auto space-y-4">
+                    <div class="flex gap-3">
+                        <div class="w-8 h-8 bg-teal-100 rounded-full flex items-center justify-center text-teal-700 flex-shrink-0 mt-1">
+                            <i class="fa-solid fa-robot"></i>
+                        </div>
+                        <div class="bg-white border border-slate-200 p-3 rounded-2xl rounded-tl-none text-slate-700 shadow-sm max-w-[85%]">
+                            <p>Selam! 🤗 Ben 'Kanka'. Burada, seni dinlemek ve destek olmak için varım. Aklına takılan veya canını sıkan bir durum mu var? Birlikte konuşup çözüm bulabiliriz. Nasılsın?</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chat Input Area -->
+                <div class="p-2 md:p-4 bg-white border-t border-slate-100 flex-shrink-0">
+                    <div id="camera-container" class="relative rounded-2xl overflow-hidden bg-black mb-2">
+                        <video id="camera-preview" autoplay playsinline muted></video>
+                        <canvas id="camera-canvas" class="hidden"></canvas>
+                        
+                        <!-- Kamera Kapat Butonu -->
+                        <button onclick="stopCamera()" class="absolute top-2 right-2 bg-black/50 text-white w-8 h-8 rounded-full hover:bg-red-500 transition flex items-center justify-center z-10">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                        
+                        <!-- Kamera Değiştir Butonu -->
+                        <button onclick="switchCamera()" class="absolute top-2 left-2 bg-black/50 text-white w-8 h-8 rounded-full hover:bg-blue-500 transition flex items-center justify-center z-10" title="Kamerayı Değiştir">
+                            <i class="fa-solid fa-rotate"></i>
+                        </button>
+
+                        <!-- Fotoğraf Çek Butonu -->
+                        <button onclick="captureAndSend()" class="absolute bottom-4 left-1/2 transform -translate-x-1/2 bg-white text-teal-600 w-12 h-12 rounded-full shadow-lg hover:scale-110 transition flex items-center justify-center border-4 border-teal-600 z-10">
+                            <i class="fa-solid fa-camera text-xl"></i>
+                        </button>
+                    </div>
+
+                    <div class="flex gap-2 relative">
+                        <div class="relative w-full">
+                            <input type="text" id="user-input" placeholder="Yaz, konuş veya çek..." class="w-full bg-slate-100 text-slate-800 text-sm md:text-base rounded-full pl-4 md:pl-5 pr-20 md:pr-24 py-3 focus:outline-none focus:ring-2 focus:ring-teal-500 border border-transparent transition" onkeypress="handleKeyPress(event)">
+                            <div class="absolute right-2 top-1.5 flex gap-1">
+                                <button id="cam-btn" onclick="toggleCamera()" class="text-slate-400 hover:text-teal-600 w-8 h-8 md:w-9 md:h-9 rounded-full flex items-center justify-center transition hover:bg-teal-50">
+                                    <i class="fa-solid fa-camera"></i>
+                                </button>
+                                <button id="mic-btn" onclick="startDictation()" class="text-slate-400 hover:text-red-500 w-8 h-8 md:w-9 md:h-9 rounded-full flex items-center justify-center transition hover:bg-red-50">
+                                    <i class="fa-solid fa-microphone"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <button onclick="sendMessage()" class="bg-teal-600 hover:bg-teal-700 text-white w-10 h-10 md:w-12 md:h-12 rounded-full flex items-center justify-center transition shadow-md flex-shrink-0">
+                            <i class="fa-solid fa-paper-plane text-sm md:text-base"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- JS KODLARI -->
+    <script>
+        const apiKey = "AIzaSyCFhNA8qqa1ZwNtJ_JVh2N4ePxDvwVLGlM"; // API Key handled by environment
+        
+        let isVoiceEnabled = true;
+        const synth = window.speechSynthesis;
+        let stream = null;
+        let currentFacingMode = 'environment'; // Varsayılan arka kamera
+        let chatHistory = []; // Sohbet hafızası
+
+        function showSection(sectionId) {
+            if (!document.getElementById('game-view').classList.contains('hidden')) {
+                if(window.exitVRGame) window.exitVRGame();
+            }
+            document.getElementById('home-view').classList.add('hidden');
+            document.getElementById('chat-view').classList.add('hidden');
+            document.getElementById('game-view').classList.add('hidden');
+            document.getElementById('education-view').classList.add('hidden');
+            
+            const target = document.getElementById(sectionId + '-view');
+            if(target) target.classList.remove('hidden');
+            
+            const nav = document.getElementById('main-nav');
+            nav.style.transform = (sectionId === 'game') ? 'translateY(-100%)' : 'translateY(0)';
+            
+            if (sectionId !== 'chat') stopCamera();
+        }
+
+        // Voice & Camera Functions
+        function startDictation() {
+            if (window.hasOwnProperty('webkitSpeechRecognition') || window.hasOwnProperty('SpeechRecognition')) {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                const recognition = new SpeechRecognition();
+                recognition.continuous = false; recognition.interimResults = false; recognition.lang = "tr-TR";
+                const micBtn = document.getElementById('mic-btn'); micBtn.classList.add('text-red-500', 'listening-animation'); 
+                recognition.onresult = function(e) {
+                    document.getElementById('user-input').value = e.results[0][0].transcript;
+                    recognition.stop(); micBtn.classList.remove('text-red-500', 'listening-animation'); sendMessage(); 
+                };
+                recognition.onerror = function(e) { recognition.stop(); micBtn.classList.remove('text-red-500', 'listening-animation'); };
+                recognition.onend = function() { micBtn.classList.remove('text-red-500', 'listening-animation'); }
+                recognition.start();
+            } else { alert("Tarayıcın sesli komutu desteklemiyor."); }
+        }
+
+        function toggleVoiceOutput() {
+            isVoiceEnabled = !isVoiceEnabled;
+            const icon = document.getElementById('voice-icon');
+            if(isVoiceEnabled) icon.className = "fa-solid fa-volume-high"; else { icon.className = "fa-solid fa-volume-xmark"; synth.cancel(); }
+        }
+
+        function speakText(text) {
+            if (!isVoiceEnabled || synth.speaking || text === '') return;
+            const cleanText = text.replace(/[*#_`]/g, '');
+            const utterThis = new SpeechSynthesisUtterance(cleanText);
+            utterThis.lang = 'tr-TR'; utterThis.rate = 1.0; utterThis.pitch = 1.0; 
+            const voices = synth.getVoices(); const trVoice = voices.find(v => v.lang === 'tr-TR');
+            if(trVoice) utterThis.voice = trVoice;
+            synth.speak(utterThis);
+        }
+
+        async function toggleCamera() {
+            const container = document.getElementById('camera-container'), video = document.getElementById('camera-preview');
+            if (stream) stopCamera();
+            else {
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: currentFacingMode } });
+                    video.srcObject = stream; 
+                    
+                    // Ön kamera ise aynala, arka kamera ise normal
+                    if(currentFacingMode === 'user') {
+                        video.style.transform = 'scaleX(-1)';
+                    } else {
+                        video.style.transform = 'scaleX(1)';
+                    }
+
+                    container.classList.remove('hidden');
+                    setTimeout(() => container.classList.add('active'), 10);
+                } catch (err) { alert("Kameraya erişilemedi: " + err.message); }
+            }
+        }
+
+        async function switchCamera() {
+            if (!stream) return;
+            // Modu değiştir
+            currentFacingMode = (currentFacingMode === 'user') ? 'environment' : 'user';
+            // Kamerayı durdur ve yeni modla başlat
+            stopCamera();
+            // Biraz bekleyip tekrar aç (animasyon düzgün görünsün diye hemen değil, ama toggle mantığı ile yeniden çağırıyoruz)
+            // Ancak stopCamera container'ı gizliyor, biz hemen geri açmak istiyoruz.
+            // Bu yüzden manuel stream başlatma yapalım.
+            
+            const container = document.getElementById('camera-container');
+            const video = document.getElementById('camera-preview');
+            
+            // Container gizlenmeden hemen yakalayalım (stopCamera gizlemeyi gecikmeli yapıyor)
+            container.classList.remove('hidden'); 
+            container.classList.add('active');
+
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: currentFacingMode } });
+                video.srcObject = stream;
+                if(currentFacingMode === 'user') {
+                    video.style.transform = 'scaleX(-1)';
+                } else {
+                    video.style.transform = 'scaleX(1)';
+                }
+            } catch (err) { alert("Kamera değiştirilemedi: " + err.message); }
+        }
+
+        function stopCamera() {
+            const container = document.getElementById('camera-container'), video = document.getElementById('camera-preview');
+            if (stream) { stream.getTracks().forEach(track => track.stop()); stream = null; video.srcObject = null; }
+            container.classList.remove('active'); setTimeout(() => container.classList.add('hidden'), 300); 
+        }
+
+        function captureAndSend() {
+            const video = document.getElementById('camera-preview'), canvas = document.getElementById('camera-canvas'), context = canvas.getContext('2d');
+            if (!stream) return;
+            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+            
+            // Eğer ön kamera ise canvas'ı da aynalamak gerekir, yoksa ters çıkar
+            if (currentFacingMode === 'user') {
+                context.translate(canvas.width, 0);
+                context.scale(-1, 1);
+            }
+
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imageData = canvas.toDataURL('image/jpeg', 0.8);
+            const base64Content = imageData.split(',')[1];
+            sendImageMessage(imageData, base64Content); stopCamera();
+        }
+
+        const chatMessages = document.getElementById('chat-messages'), userInput = document.getElementById('user-input');
+        function handleKeyPress(e) { if (e.key === 'Enter') sendMessage(); }
+
+        async function sendMessage() {
+            const text = userInput.value.trim(); if (!text) return;
+            appendMessage(text, 'user'); userInput.value = ''; processGeminiRequest(text, null);
+        }
+
+        async function sendImageMessage(displayUrl, base64Content) {
+            const text = userInput.value.trim() || "Bu fotoğrafa bakabilir misin?";
+            appendImageMessage(text, displayUrl, 'user'); userInput.value = ''; processGeminiRequest(text, base64Content);
+        }
+
+        async function processGeminiRequest(text, imageBase64) {
+            const loadingId = showLoading(); if(synth.speaking) synth.cancel();
+            try {
+                const response = await callGemini(text, imageBase64);
+                removeLoading(loadingId); appendMessage(response, 'bot'); speakText(response);
+            } catch (error) {
+                console.error(error);
+                removeLoading(loadingId); appendMessage("Bağlantı hatası veya limit aşıldı.", 'bot');
+            }
+        }
+
+        function appendMessage(text, sender) {
+            const div = document.createElement('div'); div.className = 'flex gap-3 fade-in';
+            if (sender === 'bot') {
+                div.innerHTML = `<div class="w-8 h-8 bg-teal-100 rounded-full flex items-center justify-center text-teal-700 flex-shrink-0 mt-1"><i class="fa-solid fa-robot"></i></div><div class="bg-white border border-slate-200 p-3 rounded-2xl rounded-tl-none text-slate-700 shadow-sm max-w-[85%] prose prose-sm">${marked.parse(text)}</div>`;
+                // Hafızaya ekle
+                chatHistory.push({ role: "model", parts: [{ text: text }] });
+            } else {
+                div.innerHTML = `<div class="ml-auto flex gap-3 flex-row-reverse"><div class="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-700 flex-shrink-0 mt-1"><i class="fa-solid fa-user"></i></div><div class="bg-teal-600 text-white p-3 rounded-2xl rounded-tr-none shadow-md max-w-[85%]">${text}</div></div>`;
+                // Hafızaya ekle (Resim yoksa)
+                chatHistory.push({ role: "user", parts: [{ text: text }] });
+            }
+            chatMessages.appendChild(div); chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function appendImageMessage(text, imageUrl, sender) {
+            const div = document.createElement('div'); div.className = 'flex gap-3 fade-in flex-row-reverse ml-auto'; 
+            div.innerHTML = `<div class="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-700 flex-shrink-0 mt-1"><i class="fa-solid fa-user"></i></div><div class="flex flex-col items-end max-w-[85%]"><img src="${imageUrl}" class="rounded-2xl border-2 border-teal-600 mb-1 max-w-full h-auto shadow-md" style="max-height: 200px;"><div class="bg-teal-600 text-white p-3 rounded-2xl rounded-tr-none shadow-md text-sm w-full">${text}</div></div>`;
+            chatMessages.appendChild(div); chatMessages.scrollTop = chatMessages.scrollHeight;
+            
+            // Hafızaya eklemek için geçici text (Resim verisini history'de tutmak maliyetli olabilir, sadece text ekliyoruz context için)
+            chatHistory.push({ role: "user", parts: [{ text: `[Kullanıcı bir resim gönderdi] ${text}` }] });
+        }
+
+        function showLoading() {
+            const id = 'loading-' + Date.now(); const div = document.createElement('div'); div.id = id; div.className = 'flex gap-3 fade-in';
+            div.innerHTML = `<div class="w-8 h-8 bg-teal-100 rounded-full flex items-center justify-center text-teal-700 flex-shrink-0 mt-1"><i class="fa-solid fa-robot"></i></div><div class="bg-white border border-slate-200 p-4 rounded-2xl rounded-tl-none flex gap-1 items-center h-10 shadow-sm"><div class="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce"></div><div class="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style="animation-delay: 0.1s"></div><div class="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style="animation-delay: 0.2s"></div></div>`;
+            chatMessages.appendChild(div); chatMessages.scrollTop = chatMessages.scrollHeight; return id;
+        }
+        function removeLoading(id) { const el = document.getElementById(id); if (el) el.remove(); }
+
+        async function callGemini(text, imageBase64) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const systemPrompt = "Sen 'Kanka' adında, çocukların ve gençlerin en güvendiği dijital rehbersin. Akran zorbalığı konusunda uzmansın. Cana yakın, samimi ve destekleyici ol. Cevapların kısa ve öz olsun.";
+            
+            // Sohbet geçmişini hazırla
+            // Son mesajı eklemeden önce history'i kopyala
+            let contents = [...chatHistory];
+            
+            // Şu anki isteği hazırla
+            let currentParts = [{ text: text }];
+            if (imageBase64) {
+                currentParts.push({ inlineData: { mimeType: "image/jpeg", data: imageBase64 } });
+                // Resimli mesajı history'ye normal text olarak eklemiştik (appendImageMessage içinde), 
+                // ancak API çağrısı için base64 verisiyle son isteği oluşturuyoruz.
+                // Not: History'deki son elemanı API'ye yollarken duplicated olmaması için son elemanı history'den silip 
+                // API payload'ına 'current' olarak eklemek daha sağlıklı, ama basitlik için history'i context olarak tutup
+                // son mesajı ayrıca ekliyoruz. Ancak chatHistory zaten güncellendiği için son elemanı 'user' rolüyle içeriyor.
+                // Düzeltme: appendMessage fonksiyonu history'ye pushluyor. O yüzden contents zaten son mesajı içeriyor.
+                // ANCAK: Resimli mesajda base64 verisi history dizisinde yok (performans için).
+                // Bu yüzden eğer resim varsa, son history elemanını (sadece text olanı) çıkarıp yerine resimli versiyonu koymalıyız.
+                
+                // Son elemanı çıkar
+                contents.pop();
+                // Resimli yeni elemanı ekle
+                contents.push({ role: "user", parts: currentParts });
+            } 
+            
+            // Eğer history boşsa veya senkronizasyon sorunu varsa (ilk mesaj)
+            if(contents.length === 0) {
+                 contents.push({ role: "user", parts: [{ text: text }] });
+            }
+
+            const payload = { 
+                contents: contents, 
+                systemInstruction: { parts: [{ text: systemPrompt }] } 
+            };
+            
+            const response = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+            if (!response.ok) throw new Error("API Hatası");
+            const data = await response.json(); return data.candidates?.[0]?.content?.parts?.[0]?.text || "Hata oluştu.";
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+        const ROW_COUNT = 16; 
+        const COL_COUNT = 16;
+        const CELL_SIZE = 4;
+        const WALL_HEIGHT = 4;
+        const MOVEMENT_SPEED = 0.15;
+        const ROTATION_SPEED = 0.03;
+        const MAP_SCALE = 10; 
+        const PLAYER_HEIGHT = 1.6;
+        const TARGET_RIDDLES = 5; 
+
+        const RIDDLES = [
+            { q: "Bir arkadaşın seninle\nsürekli alay ediyor.\nNe yapmalısın?", trueAns: "Öğretmenine\nsöyle", falseAns: "Sen de\nona vur" },
+            { q: "Sınıfta biri dışlanıyor.\nOna nasıl yardım edersin?", trueAns: "Yanına git\nkonuş", falseAns: "Görmezden\ngel" },
+            { q: "Sosyal medyada arkadaşın\nhakkında kötü şeyler yazılmış.", trueAns: "Ekran\ngörüntüsü al", falseAns: "Hemen kavgacı\ncevap ver" },
+            { q: "Biri zorla eşyanı\nalmak istiyor.", trueAns: "Hayır de\nve uzaklaş", falseAns: "Onunla\nkavga et" },
+            { q: "Akran zorbalığı\nnedir?", trueAns: "Kasıtlı\nzarar verme", falseAns: "Basit bir\nşakalaşma" },
+            { q: "Arkadaşın sana lakap taktı\nve bu hoşuna gitmedi.", trueAns: "Yapmamasını\nsöyle", falseAns: "Sen de ona\nlakap tak" },
+            { q: "Zorbalığa şahit olursan\nne yapmalısın?", trueAns: "Bir yetişkine\nhaber ver", falseAns: "Sadece\nizle" },
+            { q: "İnternette tanımadığın biri\nfotoğrafını istedi.", trueAns: "Asla\ngönderme", falseAns: "Hemen\ngönder" },
+            { q: "Duygusal zorbalık\nnedir?", trueAns: "Dışlama ve\ndedikodu", falseAns: "Yanlışlıkla\nçarpma" },
+            { q: "Okulda kendini güvende\nhissetmiyorsan kime gidersin?", trueAns: "Rehber\nÖğretmen", falseAns: "Hiç\nkimseye" }
+        ];
+
+        let scene, camera, renderer;
+        let dolly; 
+        let levelGroup; 
+        let vrWinHUD = null; 
+        let walls = [];
+        let mazeMap = [];
+        let solutionPath = []; 
+        let validForks = [];
+        let exitPosition = null;
+        let isGameActive = false;
+        
+        const keys = { w: false, a: false, s: false, d: false };
+        let lastVRRotationY = 0; 
+
+        const mapCanvas = document.getElementById('minimap');
+        const mapCtx = mapCanvas.getContext('2d');
+
+        // Global functions for UI integration
+        window.startVRGame = function() {
+            document.getElementById('home-view').classList.add('hidden');
+            document.getElementById('education-view').classList.add('hidden'); // Ensure education view is hidden
+            document.getElementById('game-view').classList.remove('hidden');
+            document.getElementById('main-nav').style.transform = 'translateY(-100%)'; 
+            if (!renderer) {
+                init();
+                animate();
+            } else {
+                startNewGame();
+            }
+            setTimeout(onResize, 100);
+        };
+
+        window.exitVRGame = function() {
+            isGameActive = false;
+            document.getElementById('game-view').classList.add('hidden');
+            document.getElementById('home-view').classList.remove('hidden');
+            document.getElementById('main-nav').style.transform = 'translateY(0)';
+        };
+
+        window.resetVRGame = function() { startNewGame(); };
+
+        function init() {
+            const container = document.getElementById('game-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050505);
+            scene.fog = new THREE.Fog(0x050505, 0, 30); 
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+            dolly = new THREE.Group();
+            dolly.position.set(0, PLAYER_HEIGHT, 0);
+            dolly.add(camera);
+            scene.add(dolly);
+
+            levelGroup = new THREE.Group();
+            scene.add(levelGroup);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.xr.enabled = true;
+            container.appendChild(renderer.domElement);
+            container.appendChild(VRButton.createButton(renderer));
+
+            const ambient = new THREE.AmbientLight(0xffffff, 0.6); 
+            scene.add(ambient);
+
+            const torch = new THREE.SpotLight(0xffffff, 2.0, 60, Math.PI/4, 0.3);
+            torch.target.position.set(0, 0, -1);
+            camera.add(torch);
+            camera.add(torch.target);
+
+            startNewGame();
+
+            mapCanvas.width = COL_COUNT * MAP_SCALE;
+            mapCanvas.height = ROW_COUNT * MAP_SCALE;
+
+            window.addEventListener('resize', onResize);
+            document.addEventListener('keydown', (e) => onKey(e, true));
+            document.addEventListener('keyup', (e) => onKey(e, false));
+            setupMobileControls();
+        }
+
+        function startNewGame() {
+            while(levelGroup.children.length > 0){ 
+                levelGroup.remove(levelGroup.children[0]); 
+            }
+            walls = []; 
+            if(vrWinHUD) { camera.remove(vrWinHUD); vrWinHUD = null; }
+            document.getElementById('win-msg').style.display = 'none';
+
+            let validMaze = false;
+            let attempts = 0;
+            while(!validMaze && attempts < 200) {
+                generateMazeData(); 
+                solveMaze();
+                validForks = findValidForks(); 
+                if(validForks.length >= TARGET_RIDDLES) {
+                    validMaze = true;
+                }
+                attempts++;
+            }
+            
+            placeRiddles(); 
+            buildMaze3D(); 
+
+            dolly.position.set(0, PLAYER_HEIGHT, 0);
+            
+            if (mazeMap[0][1] === 0) {
+                dolly.rotation.y = -Math.PI / 2;
+                dolly.position.x += 0.1;
+            } else {
+                dolly.rotation.y = -Math.PI; 
+                dolly.position.z += 0.1;
+            }
+
+            isGameActive = true;
+        }
+
+        function setupMobileControls() {
+            const bindBtn = (id, key) => {
+                const btn = document.getElementById(id);
+                if(!btn) return;
+                const start = (e) => { e.preventDefault(); keys[key] = true; };
+                const end = (e) => { e.preventDefault(); keys[key] = false; };
+                btn.addEventListener('touchstart', start, {passive: false});
+                btn.addEventListener('touchend', end, {passive: false});
+                btn.addEventListener('mousedown', start);
+                btn.addEventListener('mouseup', end);
+                btn.addEventListener('mouseleave', end);
+            };
+            bindBtn('btn-up', 'w');
+            bindBtn('btn-down', 's');
+            bindBtn('btn-left', 'a');
+            bindBtn('btn-right', 'd');
+        }
+
+        // --- GELİŞTİRİLMİŞ DOKULAR ---
+        function createRealisticBrickTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+
+            // Koyu, kirli zemin
+            ctx.fillStyle = '#4a4a4a';
+            ctx.fillRect(0, 0, 1024, 1024);
+
+            // Gürültü ekle
+            for(let i=0; i<50000; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+                ctx.fillRect(Math.random()*1024, Math.random()*1024, 2, 2);
+            }
+
+            const rows = 16;
+            const cols = 8;
+            const brickHeight = 1024 / rows;
+            const brickWidth = 1024 / cols;
+            const gap = 8; 
+
+            for (let i = 0; i < rows; i++) {
+                const offset = (i % 2 === 0) ? 0 : brickWidth / 2;
+                for (let j = -1; j < cols + 1; j++) {
+                    const x = j * brickWidth + offset + gap;
+                    const y = i * brickHeight + gap;
+                    const w = brickWidth - gap * 2;
+                    const h = brickHeight - gap * 2;
+
+                    // Tuğla rengi varyasyonları (Daha koyu, gri-kırmızı tonlar)
+                    const r = 100 + Math.random() * 40;
+                    const g = 60 + Math.random() * 30;
+                    const b = 50 + Math.random() * 30;
+                    ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+                    ctx.fillRect(x, y, w, h);
+
+                    // Tuğla içi doku
+                    for(let k=0; k<200; k++) {
+                        const nx = x + Math.random() * w;
+                        const ny = y + Math.random() * h;
+                        const size = 1 + Math.random() * 3;
+                        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.1)';
+                        ctx.fillRect(nx, ny, size, size);
+                    }
+                    
+                    // Gölgelendirme (3D hissi için)
+                    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                    ctx.fillRect(x, y + h - 5, w, 5); // Alt gölge
+                    ctx.fillRect(x + w - 5, y, 5, h); // Sağ gölge
+                    
+                    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+                    ctx.fillRect(x, y, w, 5); // Üst ışık
+                    ctx.fillRect(x, y, 5, h); // Sol ışık
+                }
+            }
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            return texture;
+        }
+
+        function createRealisticWoodTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#2e1c11'; 
+            ctx.fillRect(0, 0, 1024, 1024);
+
+            const plankWidth = 128;
+            const numPlanks = 1024 / plankWidth;
+
+            for (let i = 0; i < numPlanks; i++) {
+                const xBase = i * plankWidth;
+                // Renk tonu varyasyonu
+                const tone = Math.random() * 20 - 10;
+                ctx.fillStyle = tone > 0 ? `rgba(255,255,255,${tone/150})` : `rgba(0,0,0,${Math.abs(tone)/150})`;
+                ctx.fillRect(xBase, 0, plankWidth, 1024);
+
+                // Ahşap damarları
+                for(let j=0; j<800; j++) {
+                    const x = xBase + Math.random() * plankWidth;
+                    const y = Math.random() * 1024;
+                    const w = 1 + Math.random() * 1.5;
+                    const h = 20 + Math.random() * 150;
+                    ctx.fillStyle = 'rgba(0,0,0,0.4)'; // Daha belirgin damarlar
+                    ctx.fillRect(x, y, w, h);
+                }
+                
+                // Derz araları
+                ctx.fillStyle = '#0f0502';
+                ctx.fillRect(xBase, 0, 3, 1024);
+                
+                // Çivi detayları
+                ctx.fillStyle = '#1a1a1a';
+                for(let k=0; k<10; k++) {
+                    ctx.beginPath();
+                    ctx.arc(xBase + plankWidth/2, 50 + k*100 + Math.random()*20, 3, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            }
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            return texture;
+        }
+
+        function generateMazeData() {
+            mazeMap = Array(ROW_COUNT).fill().map(() => Array(COL_COUNT).fill(1));
+            let stack = [{x:0, y:0}];
+            mazeMap[0][0] = 0;
+
+            while(stack.length) {
+                let current = stack[stack.length-1];
+                let neighbors = [];
+                const dirs = [[0,-2],[0,2],[-2,0],[2,0]];
+                dirs.forEach(d => {
+                    let nx = current.x + d[0];
+                    let ny = current.y + d[1];
+                    if(nx>=0 && nx<COL_COUNT && ny>=0 && ny<ROW_COUNT && mazeMap[ny][nx]===1) {
+                        neighbors.push({x:nx, y:ny, dx:d[0]/2, dy:d[1]/2});
+                    }
+                });
+                if(neighbors.length) {
+                    let next = neighbors[Math.floor(Math.random()*neighbors.length)];
+                    mazeMap[current.y + next.dy][current.x + next.dx] = 0;
+                    mazeMap[next.y][next.x] = 0;
+                    stack.push({x:next.x, y:next.y});
+                } else {
+                    stack.pop();
+                }
+            }
+            mazeMap[ROW_COUNT-1][COL_COUNT-1] = 0;
+            mazeMap[ROW_COUNT-1][COL_COUNT-2] = 0;
+        }
+
+        function solveMaze() {
+            solutionPath = [];
+            let queue = [{x:0, y:0, path:[]}];
+            let visited = new Set();
+            visited.add("0,0");
+
+            while(queue.length > 0) {
+                let curr = queue.shift();
+                let x = curr.x;
+                let y = curr.y;
+
+                if(x === COL_COUNT-1 && y === ROW_COUNT-1) {
+                    solutionPath = curr.path;
+                    return;
+                }
+                const dirs = [{x:0, y:-1}, {x:0, y:1}, {x:-1, y:0}, {x:1, y:0}];
+                for(let d of dirs) {
+                    let nx = x + d.x;
+                    let ny = y + d.y;
+                    if(nx>=0 && nx<COL_COUNT && ny>=0 && ny<ROW_COUNT && mazeMap[ny][nx] === 0) {
+                        if(!visited.has(`${nx},${ny}`)) {
+                            visited.add(`${nx},${ny}`);
+                            let newPath = [...curr.path, {x:nx, y:ny}];
+                            queue.push({x:nx, y:ny, path:newPath});
+                        }
+                    }
+                }
+            }
+        }
+
+        function findValidForks() {
+            let forks = [];
+            if(solutionPath.length < 2) return forks;
+
+            for(let i=1; i < solutionPath.length - 1; i++) {
+                let currentPos = solutionPath[i];
+                let nextCorrectPos = solutionPath[i+1];
+                let prevPos = solutionPath[i-1];
+
+                let wrongPaths = [];
+                const dirs = [{x:0, y:-1}, {x:0, y:1}, {x:-1, y:0}, {x:1, y:0}];
+                for(let d of dirs) {
+                    let nx = currentPos.x + d.x;
+                    let ny = currentPos.y + d.y;
+                    if(nx>=0 && nx<COL_COUNT && ny>=0 && ny<ROW_COUNT) {
+                        if(!(nx === prevPos.x && ny === prevPos.y) && !(nx === nextCorrectPos.x && ny === nextCorrectPos.y)) {
+                             if(mazeMap[ny][nx] === 0) {
+                                 wrongPaths.push({x:nx, y:ny});
+                             }
+                        }
+                    }
+                }
+                if(wrongPaths.length === 1) {
+                    forks.push({
+                        pos: currentPos,
+                        correct: nextCorrectPos,
+                        wrong: wrongPaths[0]
+                    });
+                }
+            }
+            return forks;
+        }
+
+        function placeRiddles() {
+            const shuffledRiddles = [...RIDDLES].sort(() => 0.5 - Math.random());
+            
+            validForks.forEach((fork, index) => {
+                const riddleIndex = index % shuffledRiddles.length;
+                const riddle = shuffledRiddles[riddleIndex];
+
+                createFloatingText("SORU:\n" + riddle.q, 
+                    fork.pos.x * CELL_SIZE, 2.8, fork.pos.y * CELL_SIZE, 
+                    0.5, 0xffff00, 150);
+
+                const neutralColor = 0xffffff;
+                
+                createFloatingText(riddle.trueAns, 
+                    fork.correct.x * CELL_SIZE, 1.6, fork.correct.y * CELL_SIZE, 
+                    0.35, neutralColor, 300);
+                createFloatingText(riddle.falseAns, 
+                    fork.wrong.x * CELL_SIZE, 1.6, fork.wrong.y * CELL_SIZE, 
+                    0.35, neutralColor, 300);
+            });
+        }
+
+        function buildMaze3D() {
+            const brickTexture = createRealisticBrickTexture();
+            const woodTexture = createRealisticWoodTexture();
+
+            const wallMat = new THREE.MeshStandardMaterial({ 
+                map: brickTexture,
+                roughness: 0.9,
+                bumpMap: brickTexture, 
+                bumpScale: 0.1
+            });
+            
+            const floorMat = new THREE.MeshStandardMaterial({ 
+                map: woodTexture,
+                roughness: 0.8,
+                bumpMap: woodTexture,
+                bumpScale: 0.05
+            });
+
+            const geo = new THREE.BoxGeometry(CELL_SIZE, WALL_HEIGHT, CELL_SIZE);
+            
+            const floorGeo = new THREE.PlaneGeometry(COL_COUNT*CELL_SIZE, ROW_COUNT*CELL_SIZE);
+            woodTexture.repeat.set(COL_COUNT/2, ROW_COUNT/2); // Doku tekrarını ayarla
+            
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI/2;
+            floor.position.set((COL_COUNT*CELL_SIZE)/2 - CELL_SIZE/2, 0, (ROW_COUNT*CELL_SIZE)/2 - CELL_SIZE/2);
+            levelGroup.add(floor);
+
+            walls = [];
+
+            for(let z=0; z<ROW_COUNT; z++) {
+                for(let x=0; x<COL_COUNT; x++) {
+                    if(mazeMap[z][x] === 1) {
+                        const wall = new THREE.Mesh(geo, wallMat);
+                        wall.position.set(x*CELL_SIZE, WALL_HEIGHT/2, z*CELL_SIZE);
+                        levelGroup.add(wall);
+                        const box = new THREE.Box3().setFromObject(wall);
+                        box.expandByScalar(-0.1); 
+                        walls.push(box);
+                    }
+                }
+            }
+
+            for (let x = -1; x <= COL_COUNT; x++) {
+                createBorderWall(x, -1, geo, wallMat);
+                createBorderWall(x, ROW_COUNT, geo, wallMat);
+            }
+            for (let z = 0; z < ROW_COUNT; z++) {
+                createBorderWall(-1, z, geo, wallMat);
+                createBorderWall(COL_COUNT, z, geo, wallMat);
+            }
+
+            const exX = (COL_COUNT-1)*CELL_SIZE;
+            const exZ = (ROW_COUNT-1)*CELL_SIZE;
+            exitPosition = new THREE.Vector3(exX, 0, exZ);
+            const sphere = new THREE.Mesh(new THREE.SphereGeometry(1), new THREE.MeshBasicMaterial({color:0xff0000}));
+            sphere.position.set(exX, 1.5, exZ);
+            levelGroup.add(sphere);
+            
+            const pl = new THREE.PointLight(0xff0000, 2, 10);
+            pl.position.set(exX, 2, exZ);
+            levelGroup.add(pl);
+        }
+
+        function createBorderWall(x, z, geometry, material) {
+            const wall = new THREE.Mesh(geometry, material);
+            wall.position.set(x * CELL_SIZE, WALL_HEIGHT / 2, z * CELL_SIZE);
+            levelGroup.add(wall);
+            const box = new THREE.Box3().setFromObject(wall);
+            box.expandByScalar(-0.1);
+            walls.push(box);
+        }
+
+        function createFloatingText(message, x, y, z, scale, colorHex, fontSize = 150) {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = 2048;
+            canvas.height = 1024; 
+            context.fillStyle = "rgba(0,0,0,0.8)"; 
+            context.fillRect(0,0, canvas.width, canvas.height);
+            context.font = `Bold ${fontSize}px Arial`; 
+            context.fillStyle = "#" + new THREE.Color(colorHex).getHexString();
+            context.textAlign = "center";
+            context.textBaseline = "middle";
+
+            const words = message.replace(/\n/g, " \n ").split(" ");
+            let lines = [];
+            let currentLine = "";
+            const maxWidth = canvas.width - 100; 
+
+            for (let i = 0; i < words.length; i++) {
+                const word = words[i];
+                if (word === "\n") {
+                    lines.push(currentLine);
+                    currentLine = "";
+                    continue;
+                }
+                const width = context.measureText(currentLine + " " + word).width;
+                if (width < maxWidth) {
+                    currentLine += (currentLine === "" ? "" : " ") + word;
+                } else {
+                    lines.push(currentLine);
+                    currentLine = word;
+                }
+            }
+            lines.push(currentLine);
+
+            const lineHeight = fontSize * 1.2;
+            const totalHeight = lines.length * lineHeight;
+            const startY = (canvas.height - totalHeight) / 2 + (lineHeight / 2);
+
+            lines.forEach((line, index) => {
+                context.fillText(line, canvas.width / 2, startY + (index * lineHeight));
+            });
+            
+            context.strokeStyle = "#" + new THREE.Color(colorHex).getHexString();
+            context.lineWidth = 20;
+            context.strokeRect(40, 40, canvas.width-80, canvas.height-80);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMaterial = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }); 
+            spriteMaterial.depthTest = true; 
+
+            const sprite = new THREE.Sprite(spriteMaterial);
+            sprite.position.set(x, y, z);
+            sprite.scale.set(6 * scale, 3 * scale, 1); 
+            levelGroup.add(sprite);
+        }
+
+        function onKey(e, pressed) {
+            const code = e.code;
+            
+            if (code === 'KeyR' && pressed) {
+                startNewGame(); 
+                return;
+            }
+
+            if(code === 'KeyW' || code === 'ArrowUp') keys.w = pressed;
+            if(code === 'KeyS' || code === 'ArrowDown') keys.s = pressed;
+            if(code === 'KeyA' || code === 'ArrowLeft') keys.a = pressed;
+            if(code === 'KeyD' || code === 'ArrowRight') keys.d = pressed;
+        }
+
+        function handleMovement() {
+            if(!isGameActive) return;
+
+            if(keys.a) dolly.rotation.y += ROTATION_SPEED;
+            if(keys.d) dolly.rotation.y -= ROTATION_SPEED;
+
+            let moveDir = 0;
+            if(keys.w) moveDir = 1;
+            if(keys.s) moveDir = -1;
+
+            if(moveDir !== 0) {
+                const direction = new THREE.Vector3();
+                camera.getWorldDirection(direction);
+                direction.y = 0;
+                direction.normalize();
+
+                const velocity = direction.multiplyScalar(moveDir * MOVEMENT_SPEED);
+
+                let nextPos = dolly.position.clone();
+                nextPos.x += velocity.x;
+                if(!checkCollision(nextPos)) {
+                    dolly.position.x = nextPos.x;
+                }
+
+                nextPos = dolly.position.clone();
+                nextPos.z += velocity.z;
+                if(!checkCollision(nextPos)) {
+                    dolly.position.z = nextPos.z;
+                }
+            }
+
+            if(exitPosition && dolly.position.distanceTo(exitPosition) < 2) {
+                onGameWin();
+            }
+        }
+
+        function onGameWin() {
+            if (!isGameActive) return;
+            isGameActive = false;
+            
+            document.getElementById('win-msg').style.display = 'block';
+
+            if (renderer.xr.isPresenting) {
+                const canvas = document.createElement('canvas');
+                canvas.width = 1024;
+                canvas.height = 512;
+                const ctx = canvas.getContext('2d');
+
+                ctx.fillStyle = "rgba(0, 50, 0, 0.9)";
+                ctx.fillRect(0, 0, 1024, 512);
+                
+                ctx.strokeStyle = "#00ff00";
+                ctx.lineWidth = 10;
+                ctx.strokeRect(10,10,1004,492);
+
+                ctx.font = "Bold 80px Arial";
+                ctx.fillStyle = "white";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText("TEBRİKLER!", 512, 150);
+                ctx.font = "50px Arial";
+                ctx.fillText("Çıkışa Ulaştınız", 512, 250);
+                ctx.fillStyle = "#ffff00";
+                ctx.fillText("Yeniden Başlamak İçin: R", 512, 350);
+
+                const texture = new THREE.CanvasTexture(canvas);
+                const material = new THREE.MeshBasicMaterial({ 
+                    map: texture, 
+                    transparent: true, 
+                    depthTest: false, 
+                    side: THREE.DoubleSide
+                });
+                
+                const geometry = new THREE.PlaneGeometry(2, 1); 
+                vrWinHUD = new THREE.Mesh(geometry, material);
+                
+                vrWinHUD.position.set(0, 0, -1.5); 
+                camera.add(vrWinHUD); 
+            }
+        }
+
+        function checkCollision(pos) {
+            const size = 0.5; 
+            const playerBox = new THREE.Box3();
+            playerBox.min.set(pos.x - size, 0, pos.z - size);
+            playerBox.max.set(pos.x + size, WALL_HEIGHT, pos.z + size);
+
+            for(let w of walls) {
+                if(playerBox.intersectsBox(w)) return true;
+            }
+            const min = -CELL_SIZE;
+            const maxX = COL_COUNT*CELL_SIZE;
+            const maxZ = ROW_COUNT*CELL_SIZE;
+            if(pos.x < min || pos.z < min || pos.x > maxX || pos.z > maxZ) return true;
+            return false;
+        }
+
+        function updateMinimap() {
+            mapCtx.fillStyle = '#000';
+            mapCtx.fillRect(0,0, mapCanvas.width, mapCanvas.height);
+
+            for(let z=0; z<ROW_COUNT; z++){
+                for(let x=0; x<COL_COUNT; x++){
+                    let cx = x*MAP_SCALE;
+                    let cy = z*MAP_SCALE;
+                    if(mazeMap[z][x]===1) {
+                        mapCtx.fillStyle = '#a03020'; 
+                        mapCtx.fillRect(cx, cy, MAP_SCALE, MAP_SCALE);
+                    } else {
+                        mapCtx.fillStyle = '#5c3a21'; 
+                        mapCtx.fillRect(cx, cy, MAP_SCALE, MAP_SCALE);
+                    }
+                }
+            }
+            
+            const px = (dolly.position.x / CELL_SIZE) * MAP_SCALE;
+            const py = (dolly.position.z / CELL_SIZE) * MAP_SCALE;
+            
+            mapCtx.beginPath();
+            mapCtx.arc(px + MAP_SCALE/2, py + MAP_SCALE/2, 4, 0, Math.PI*2);
+            mapCtx.fillStyle = 'yellow';
+            mapCtx.fill();
+
+            const dir = new THREE.Vector3();
+            camera.getWorldDirection(dir);
+            mapCtx.strokeStyle = 'yellow';
+            mapCtx.beginPath();
+            mapCtx.moveTo(px + MAP_SCALE/2, py + MAP_SCALE/2);
+            mapCtx.lineTo((px+MAP_SCALE/2) + dir.x*8, (py+MAP_SCALE/2) + dir.z*8);
+            mapCtx.stroke();
+            
+            mapCtx.fillStyle = 'red';
+            mapCtx.fillRect((COL_COUNT-1)*MAP_SCALE, (ROW_COUNT-1)*MAP_SCALE, MAP_SCALE, MAP_SCALE);
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            renderer.setAnimationLoop(render);
+        }
+
+        function applyVRTurnBoost() {
+            if (!renderer.xr.isPresenting) {
+                lastVRRotationY = camera.rotation.y;
+                return;
+            }
+            const currentY = camera.rotation.y;
+            let delta = currentY - lastVRRotationY;
+            if (delta > Math.PI) delta -= Math.PI * 2;
+            if (delta < -Math.PI) delta += Math.PI * 2;
+            if (Math.abs(delta) > 0.0001) {
+                dolly.rotation.y += delta * 0.25;
+            }
+            lastVRRotationY = currentY;
+        }
+
+        function render() {
+            if (!isGameActive && !renderer.xr.isPresenting) return;
+            handleMovement();
+            applyVRTurnBoost();
+            updateMinimap();
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
